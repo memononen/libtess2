@@ -68,6 +68,28 @@ void AddPolyline(TESStesselator* tess, const std::vector<Vector2f>& polyline) {
                  kComponentCount * sizeof(TESSreal), polyline.size());
 }
 
+// Expects `count` triangles, all counterclockwise and none of zero area, that
+// cover `area` in total. The arithmetic is exact for small integer coordinates.
+void ExpectTriangles(TESStesselator* tess, int count, double area) {
+  const TESSreal* vertices = tessGetVertices(tess);
+  const TESSindex* elements = tessGetElements(tess);
+  ASSERT_EQ(tessGetElementCount(tess), count);
+
+  double doubled_sum = 0;
+  for (int i = 0; i < count; ++i) {
+    const TESSreal* a = &vertices[elements[i * 3] * kComponentCount];
+    const TESSreal* b = &vertices[elements[i * 3 + 1] * kComponentCount];
+    const TESSreal* c = &vertices[elements[i * 3 + 2] * kComponentCount];
+    const double doubled_area =
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    EXPECT_GT(doubled_area, 0)
+        << "(" << a[0] << ", " << a[1] << ") (" << b[0] << ", " << b[1]
+        << ") (" << c[0] << ", " << c[1] << ")";
+    doubled_sum += doubled_area;
+  }
+  EXPECT_EQ(doubled_sum, 2 * area);
+}
+
 class Libtess2Test : public testing::Test {
  protected:
   Libtess2Test(TESSalloc* alloc) { tess = tessNewTess(alloc); }
@@ -307,6 +329,24 @@ TEST_F(Libtess2Test, AvoidsCrashInAddRightEdges) {
   EXPECT_EQ(tessTesselate(tess, TESS_WINDING_POSITIVE, TESS_POLYGONS,
                           kNumTriangleVertices, kComponentCount, nullptr),
             0);
+}
+
+// The next two tests have collinear points on a side, which used to be cut off
+// as a zero-area triangle. See https://github.com/memononen/libtess2/issues/31.
+TEST_F(Libtess2Test, CollinearPointsOnLowerChain) {
+  AddPolyline(tess, {{-20, 5}, {0, 5}, {0, 15}, {0, 25}, {-20, 25}});
+  EXPECT_NE(tessTesselate(tess, TESS_WINDING_POSITIVE, TESS_POLYGONS,
+                          kNumTriangleVertices, kComponentCount, nullptr),
+            0);
+  ExpectTriangles(tess, 3, 400);
+}
+
+TEST_F(Libtess2Test, CollinearPointsOnUpperChain) {
+  AddPolyline(tess, {{0, 0}, {4, 4}, {3, 4}, {2, 4}, {1, 4}, {0, 4}});
+  EXPECT_NE(tessTesselate(tess, TESS_WINDING_POSITIVE, TESS_POLYGONS,
+                          kNumTriangleVertices, kComponentCount, nullptr),
+            0);
+  ExpectTriangles(tess, 4, 8);
 }
 
 }  // namespace
