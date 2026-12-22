@@ -323,6 +323,11 @@ void tessProjectPolygon( TESStesselator *tess )
 * of two chain endpoints.  Determining whether we can add each triangle
 * to the fan is a simple orientation test.  By making the fan as large
 * as possible, we restore the invariant (check it yourself).
+*
+* The orientation test is strict: a vertex on the line between its two
+* neighbors stays in the chain (so "concave" above includes straight
+* corners) instead of being cut off as a zero-area triangle.  It gets its
+* triangles later, from a vertex of the other chain or in the final fan.
 */
 int tessMeshTessellateMonoRegion( TESSmesh *mesh, TESSface *face )
 {
@@ -349,7 +354,7 @@ int tessMeshTessellateMonoRegion( TESSmesh *mesh, TESSface *face )
 			* are CW, given that the upper and lower chains are truly monotone.
 			*/
 			while( lo->Lnext != up && (EdgeGoesLeft( lo->Lnext )
-				|| EdgeSign( lo->Org, lo->Dst, lo->Lnext->Dst ) <= 0 )) {
+				|| EdgeSign( lo->Org, lo->Dst, lo->Lnext->Dst ) < 0 )) {
 					TESShalfEdge *tempHalfEdge= tessMeshConnect( mesh, lo->Lnext, lo );
 					if (tempHalfEdge == NULL) return 0;
 					lo = tempHalfEdge->Sym;
@@ -358,7 +363,7 @@ int tessMeshTessellateMonoRegion( TESSmesh *mesh, TESSface *face )
 		} else {
 			/* lo->Org is on the left.  We can make CCW triangles from up->Dst. */
 			while( lo->Lnext != up && (EdgeGoesRight( up->Lprev )
-				|| EdgeSign( up->Dst, up->Org, up->Lprev->Org ) >= 0 )) {
+				|| EdgeSign( up->Dst, up->Org, up->Lprev->Org ) > 0 )) {
 					TESShalfEdge *tempHalfEdge= tessMeshConnect( mesh, up, up->Lprev );
 					if (tempHalfEdge == NULL) return 0;
 					up = tempHalfEdge->Sym;
